@@ -1,0 +1,264 @@
+name: prestashop
+tags:
+- user
+description: 'Open-source e-commerce platform: a customer storefront and a merchant back office for catalog, orders, payments and customers.'
+schema_version: 1
+version: "{{ version }}"
+api_version: v1
+requirements:
+  core:
+    from_version: 0.6.8
+  ecosystem_realm:
+    from_version: 0.6.8
+imports:
+  var_default_cores:
+    element: $core
+    kind: resource
+    link: $core.vs.variables.$default_cores
+  var_default_ram:
+    element: $core
+    kind: resource
+    link: $core.vs.variables.$default_ram
+  core_lb:
+    element: $core
+    kind: resource
+    link: $core.network.lb.$core_lb
+  var_realm_ingress_ipv4:
+    element: $ecosystem_realm
+    link: $core.vs.variables.$realm_ingress_ipv4
+    kind: resource
+resources:
+  $core.compute.nodes:
+    prestashop_node:
+      name: prestashop
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      cores: $prestashop.imports.$var_default_cores:value
+      ram: $prestashop.imports.$var_default_ram:value
+      disk_spec:
+        kind: disks
+        disks:
+        - size: 10
+          image: "{{ images.prestashop }}"
+          label: root
+        - size: $core.vs.variables.$prestashop_data_disk_size:value
+          label: data
+  $core.vs.variables:
+    prestashop_realm_ingress_ipv4:
+      name: prestashop_realm_ingress_ipv4
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      setter:
+        kind: selector
+        selector_strategy: latest
+    prestashop_realm_public_scheme:
+      name: prestashop_realm_public_scheme
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      setter:
+        kind: selector
+        selector_strategy: latest
+    prestashop_realm_public_record:
+      name: prestashop_realm_public_record
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      setter:
+        kind: selector
+        selector_strategy: latest
+      tags:
+      - user
+    prestashop_data_disk_size:
+      name: prestashop_data_disk_size
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      setter:
+        kind: selector
+        selector_strategy: latest
+  $core.vs.values:
+    prestashop_realm_ingress_ipv4:
+      name: prestashop_realm_ingress_ipv4
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      variable: $core.vs.variables.$prestashop_realm_ingress_ipv4:uuid
+      value: $prestashop.imports.$var_realm_ingress_ipv4:value
+    prestashop_realm_public_scheme:
+      name: prestashop_realm_public_scheme
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      variable: $core.vs.variables.$prestashop_realm_public_scheme:uuid
+      value: https
+    prestashop_realm_public_record:
+      name: prestashop_realm_public_record
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      variable: $core.vs.variables.$prestashop_realm_public_record:uuid
+      value: prestashop
+    prestashop_data_disk_size:
+      name: prestashop data disk size
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      value: 10
+      variable: $core.vs.variables.$prestashop_data_disk_size:uuid
+  $core.config.configs:
+    prestashop_env:
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      path: /etc/prestashop/prestashop.env
+      target:
+        kind: node
+        node: $core.compute.nodes.$prestashop_node:uuid
+      owner: root
+      group: app
+      mode: '0640'
+      on_change:
+        kind: shell
+        command: systemctl restart 'exordos_srv_prestashop-*'
+      body:
+        kind: text
+        content: |
+          f"
+          # External domain of the shop; used as the installer --domain. When unset the realm's published address (EXORDOS_PUBLIC_URL) is used.
+          # domain: the deployer's own domain - none yet; the address the realm publishes the application at is EXORDOS_PUBLIC_URL.
+          # Table prefix for the shop's tables in the shared database.
+          DB_PREFIX=ps_
+          # E-mail (login) of the initial back-office administrator created by the installer.
+          ADMIN_MAIL=admin@example.com
+          # Shop country ISO code (installer --country).
+          PS_COUNTRY=us
+          # Shop installation language (installer --language).
+          PS_LANGUAGE=en
+          # Last name of the initial administrator.
+          ADMIN_LASTNAME=Shop
+          # First name of the initial administrator.
+          ADMIN_FIRSTNAME=Admin
+          # Comma-separated proxy IPs/CIDRs to trust (the realm load balancer), so PrestaShop sees X-Forwarded-Proto/For. A deployer with further proxies extends this line.
+          PS_TRUSTED_PROXIES='{$core.vs.variables.$prestashop_realm_ingress_ipv4:value}'
+          # The wrapping's nginx rewrites the shop's friendly URLs; PHP cannot see Apache's mod_rewrite, so the shop is told rewriting is on (as the shop's own .htaccess would).
+          HTTP_MOD_REWRITE='On'
+          # Switched off (the plan's dependencies): SMTP mail server.
+          # PS_MAIL_METHOD: left unset - off without it.
+          # Switched off (the plan's dependencies): Google Analytics (ps_googleanalytics module).
+          # PS_GA_ACCOUNT: left unset - off without it.
+          # Switched off (the plan's dependencies): PrestaShop Addons marketplace (ps_distributionapiclient).
+          # PS_DISTRIBUTION_API_ENABLED: left unset - off without it.
+          # Switched off (the plan's dependencies): MaxMind GeoLite2 geolocation database.
+          # PS_GEOLOCATION_ENABLED: left unset - off without it.
+          DB_NAME='app'
+          DB_PORT='3306'
+          DB_USER='app'
+          DB_PASSWD='{$core.secret.passwords.$prestashop_mysql_password:value}'
+          DB_SERVER='127.0.0.1'
+          ADMIN_PASSWD='{$core.secret.passwords.$prestashop_secret_admin_passwd:value}'
+          # The address users open the application at, as the realm publishes it: its base URL, allowed hosts and origins.
+          EXORDOS_PUBLIC_URL='{$core.vs.variables.$prestashop_realm_public_scheme:value}://{$core.dns.domains.records.$prestashop_dns:full_name}'
+          "
+    prestashop_mysql_sql:
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      path: /etc/mysql/elementizer.sql
+      target:
+        kind: node
+        node: $core.compute.nodes.$prestashop_node:uuid
+      owner: root
+      group: root
+      mode: '0600'
+      on_change:
+        kind: shell
+        command: if systemctl is-active --quiet mariadb; then mariadb < /etc/mysql/elementizer.sql; fi
+      body:
+        kind: text
+        content: |
+          f"
+          CREATE DATABASE IF NOT EXISTS app;
+          CREATE USER IF NOT EXISTS 'app'@'localhost' IDENTIFIED BY '{$core.secret.passwords.$prestashop_mysql_password:value}';
+          CREATE USER IF NOT EXISTS 'app'@'127.0.0.1' IDENTIFIED BY '{$core.secret.passwords.$prestashop_mysql_password:value}';
+          ALTER USER 'app'@'localhost' IDENTIFIED BY '{$core.secret.passwords.$prestashop_mysql_password:value}';
+          ALTER USER 'app'@'127.0.0.1' IDENTIFIED BY '{$core.secret.passwords.$prestashop_mysql_password:value}';
+          GRANT ALL PRIVILEGES ON app.* TO 'app'@'localhost', 'app'@'127.0.0.1';
+          "
+  $core.em.services:
+    prestashop_php_fpm:
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      name: prestashop-php-fpm
+      path: /usr/local/libexec/elementizer/prestashop/run.sh . php-fpm -F -y /etc/exordos-php/php-fpm.conf
+      user: root
+      target:
+        kind: node
+        node: $core.compute.nodes.$prestashop_node:uuid
+      service_type:
+        kind: simple
+        count: 1
+      target_status: enabled
+    prestashop_nginx:
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      name: prestashop-nginx
+      path: /usr/local/libexec/elementizer/prestashop/run.sh . nginx -c /etc/exordos-php/nginx.conf
+      user: root
+      target:
+        kind: node
+        node: $core.compute.nodes.$prestashop_node:uuid
+      service_type:
+        kind: simple
+        count: 1
+      target_status: enabled
+  $prestashop.imports.$core_lb.backend_pools:
+    prestashop_ui_pool:
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      parent: $prestashop.imports.$core_lb:uuid
+      endpoints:
+      - kind: host
+        host: $core.compute.nodes.$prestashop_node:default_network:ipv4
+        port: 8080
+        weight: 1
+  $core.dns.domains.records:
+    prestashop_dns:
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      domain: b8617d7e-7ad0-4bd3-9cf4-4ee2b7a886b8
+      type: A
+      record:
+        kind: A
+        name: $core.vs.variables.$prestashop_realm_public_record:value
+        address: $core.vs.variables.$prestashop_realm_ingress_ipv4:value
+  $prestashop.imports.$core_lb.vhosts:
+    prestashop_http:
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      parent: $prestashop.imports.$core_lb:uuid
+      domains:
+      - $core.dns.domains.records.$prestashop_dns:full_name
+      protocol: http
+      port: 80
+  $core.network.lb.$core_lb.vhosts.$prestashop_http.routes:
+    prestashop_ui_route:
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      parent: $core.network.lb.$core_lb.vhosts.$prestashop_http:uuid
+      condition:
+        kind: prefix
+        value: /
+        allowed_ips:
+        - 0.0.0.0/0
+        actions:
+        - kind: backend
+          pool: $core.network.lb.$core_lb.backend_pools.$prestashop_ui_pool:uuid
+          protocol:
+            kind: http
+        modifiers:
+        - kind: auto_header
+          headers:
+          - Host
+          - X-Forwarded-For
+          - X-Forwarded-Port
+          - X-Forwarded-Proto
+          - X-Forwarded-Prefix
+  $core.secret.passwords:
+    prestashop_mysql_password:
+      name: prestashop_mysql_password
+      description: prestashop mariadb password
+      constructor:
+        kind: plain
+      method: AUTO_HEX
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+    prestashop_secret_admin_passwd:
+      name: prestashop_secret_admin_passwd
+      description: prestashop ADMIN_PASSWD
+      constructor:
+        kind: plain
+      method: AUTO_HEX
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+exports:
+  var_prestashop_realm_ingress_ipv4:
+    link: $core.vs.variables.$prestashop_realm_ingress_ipv4
+  var_prestashop_realm_public_scheme:
+    link: $core.vs.variables.$prestashop_realm_public_scheme
+  var_prestashop_realm_public_record:
+    link: $core.vs.variables.$prestashop_realm_public_record
+  elementizer_publication_pool_prestashop_ui_pool:
+    link: $core.network.lb.$core_lb.backend_pools.$prestashop_ui_pool

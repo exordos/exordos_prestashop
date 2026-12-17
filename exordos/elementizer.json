@@ -1,0 +1,401 @@
+{
+  "format": 1,
+  "element_name": "prestashop",
+  "element_version": "9.2.1",
+  "plan": {
+    "element_description": "Open-source e-commerce platform: a customer storefront and a merchant back office for catalog, orders, payments and customers.",
+    "source_path": ".",
+    "variables": {
+      "domain": {
+        "secret": false,
+        "default": null,
+        "description": "External domain of the shop; used as the installer --domain. When unset the realm's published address (EXORDOS_PUBLIC_URL) is used."
+      },
+      "DB_PREFIX": {
+        "secret": false,
+        "default": "ps_",
+        "description": "Table prefix for the shop's tables in the shared database."
+      },
+      "ADMIN_MAIL": {
+        "secret": false,
+        "default": "admin@example.com",
+        "description": "E-mail (login) of the initial back-office administrator created by the installer."
+      },
+      "PS_COUNTRY": {
+        "secret": false,
+        "default": "us",
+        "description": "Shop country ISO code (installer --country)."
+      },
+      "PS_LANGUAGE": {
+        "secret": false,
+        "default": "en",
+        "description": "Shop installation language (installer --language)."
+      },
+      "ADMIN_PASSWD": {
+        "secret": true,
+        "default": null,
+        "description": "Password of the initial back-office administrator."
+      },
+      "ADMIN_LASTNAME": {
+        "secret": false,
+        "default": "Shop",
+        "description": "Last name of the initial administrator."
+      },
+      "ADMIN_FIRSTNAME": {
+        "secret": false,
+        "default": "Admin",
+        "description": "First name of the initial administrator."
+      },
+      "PS_TRUSTED_PROXIES": {
+        "secret": false,
+        "default": null,
+        "description": "Comma-separated proxy IPs/CIDRs to trust (the realm load balancer), so PrestaShop sees X-Forwarded-Proto/For. Unset means no trusted proxies."
+      }
+    },
+    "dependencies": [
+      {
+        "env": {
+          "DB_NAME": "database",
+          "DB_PORT": "port",
+          "DB_USER": "user",
+          "DB_PASSWD": "password",
+          "DB_SERVER": "host"
+        },
+        "need": "MySQL/MariaDB database",
+        "note": "Only supported DB engine (installer and Doctrine DBAL via pdo_mysql; the project ships docker-compose.mariadb.yml with mariadb 11.4, so MariaDB 11.8 is fine). All PrestaShop tables carry the ps_ prefix inside the shared 'app' database. Connection is consumed by the first-boot installer, which writes it into app/config/parameters.php.",
+        "class": "database",
+        "disable": [],
+        "element": "",
+        "fallback": "mariadb",
+        "provides": "mysql",
+        "required": true,
+        "satisfied_by": "fallback"
+      },
+      {
+        "env": {},
+        "need": "SMTP mail server",
+        "note": "Outgoing mail uses PHP mail() (installer default PS_MAIL_METHOD=1, stored in the DB); SMTP is a merchant choice in the back office. Left off.",
+        "class": "email",
+        "disable": [
+          {
+            "name": "PS_MAIL_METHOD",
+            "when": "run",
+            "value": null
+          }
+        ],
+        "element": "",
+        "fallback": "",
+        "provides": "",
+        "required": false,
+        "satisfied_by": "disabled"
+      },
+      {
+        "env": {},
+        "need": "Google Analytics (ps_googleanalytics module)",
+        "note": "Bundled module stays unconfigured (no tracking ID set in the DB), so it reports nothing.",
+        "class": "telemetry",
+        "disable": [
+          {
+            "name": "PS_GA_ACCOUNT",
+            "when": "run",
+            "value": null
+          }
+        ],
+        "element": "",
+        "fallback": "",
+        "provides": "",
+        "required": false,
+        "satisfied_by": "disabled"
+      },
+      {
+        "env": {},
+        "need": "PrestaShop Addons marketplace (ps_distributionapiclient)",
+        "note": "Module stays unconfigured; no Addons credentials are supplied.",
+        "class": "other",
+        "disable": [
+          {
+            "name": "PS_DISTRIBUTION_API_ENABLED",
+            "when": "run",
+            "value": null
+          }
+        ],
+        "element": "",
+        "fallback": "",
+        "provides": "",
+        "required": false,
+        "satisfied_by": "disabled"
+      },
+      {
+        "env": {},
+        "need": "MaxMind GeoLite2 geolocation database",
+        "note": "IP geolocation (PS_GEOLOCATION_ENABLED) stays off; no GeoLite2 license key is configured.",
+        "class": "other",
+        "disable": [
+          {
+            "name": "PS_GEOLOCATION_ENABLED",
+            "when": "run",
+            "value": null
+          }
+        ],
+        "element": "",
+        "fallback": "",
+        "provides": "",
+        "required": false,
+        "satisfied_by": "disabled"
+      }
+    ],
+    "services": [
+      {
+        "name": "php-fpm",
+        "root": true,
+        "ports": [],
+        "command": "php-fpm -F -y /etc/exordos-php/php-fpm.conf",
+        "ui_port": null,
+        "workdir": ".",
+        "root_reason": "php-fpm master must start as root to run the pool's workers as www-data per the platform PHP guide."
+      },
+      {
+        "name": "nginx",
+        "root": true,
+        "ports": [
+          8080
+        ],
+        "command": "nginx -c /etc/exordos-php/nginx.conf",
+        "ui_port": 8080,
+        "workdir": ".",
+        "root_reason": "nginx master starts as root to drop to www-data workers that can open the www-data-owned php-fpm socket."
+      }
+    ],
+    "setup": {
+      "guides": [
+        "php",
+        "node",
+        "symfony",
+        "prestashop"
+      ],
+      "runtime": "php8.1",
+      "state_dirs": [
+        {
+          "path": "/opt/prestashop/app/config",
+          "what": "parameters.php written by the installer: DB credentials, cookie/secret keys, API OAuth2 key pair",
+          "owner": "www-data:www-data"
+        },
+        {
+          "path": "/opt/prestashop/img",
+          "what": "product images, shop logo, manufacturer/supplier logos",
+          "owner": "www-data:www-data"
+        },
+        {
+          "path": "/opt/prestashop/download",
+          "what": "digital product files sold to customers",
+          "owner": "www-data:www-data"
+        },
+        {
+          "path": "/opt/prestashop/upload",
+          "what": "customer uploads and order attachments",
+          "owner": "www-data:www-data"
+        },
+        {
+          "path": "/opt/prestashop/modules",
+          "what": "merchant-installed modules and their data",
+          "owner": "www-data:www-data"
+        },
+        {
+          "path": "/opt/prestashop/themes",
+          "what": "merchant-installed themes and theme overrides",
+          "owner": "www-data:www-data"
+        },
+        {
+          "path": "/opt/prestashop/translations",
+          "what": "custom translations edited in the back office",
+          "owner": "www-data:www-data"
+        },
+        {
+          "path": "/opt/prestashop/export",
+          "what": "back-office CSV exports (directory absent from the archive, created at build)",
+          "owner": "www-data:www-data"
+        },
+        {
+          "path": "/opt/prestashop/admin-dev/filemanager/upload",
+          "what": "back-office file manager uploads (directory absent from the archive, created at build)",
+          "owner": "www-data:www-data"
+        }
+      ],
+      "static_root": "",
+      "build_runtimes": [
+        "node20"
+      ],
+      "data_disk_size": 10,
+      "system_packages": [
+        "php-gd",
+        "php-mysql"
+      ],
+      "install_commands": [
+        "composer install --no-interaction --no-dev --optimize-autoloader",
+        "./tools/assets/build.sh admin-default --force && ./tools/assets/build.sh admin-new-theme --force && ./tools/assets/build.sh front-core --force && ./tools/assets/build.sh front-classic --force && ./tools/assets/build.sh front-hummingbird --force && ./tools/assets/wait-build.sh && rm -rf admin-dev/themes/default/node_modules admin-dev/themes/new-theme/node_modules themes/node_modules themes/classic/_dev/node_modules themes/hummingbird/node_modules",
+        "sed -i \"s/define('_PS_MODE_DEV_', true);/define('_PS_MODE_DEV_', false);/\" config/defines.inc.php",
+        "mkdir -p export admin-dev/filemanager/upload && chown -R www-data:www-data app/config var cache img download upload modules themes translations export admin-dev/filemanager/upload",
+        "rm -rf \"$COMPOSER_HOME\""
+      ],
+      "migrate_commands": [
+        "test -f app/config/parameters.php || { DOMAIN=\"${domain:-${EXORDOS_PUBLIC_URL#https://}}\"; DOMAIN=\"${DOMAIN%/}\"; runuser -u www-data -- php install-dev/index_cli.php --domain=\"$DOMAIN\" --ssl=0 --db_server=\"${DB_SERVER}:${DB_PORT}\" --db_name=\"$DB_NAME\" --db_user=\"$DB_USER\" --db_password=\"$DB_PASSWD\" --prefix=\"$DB_PREFIX\" --firstname=\"$ADMIN_FIRSTNAME\" --lastname=\"$ADMIN_LASTNAME\" --email=\"$ADMIN_MAIL\" --password=\"$ADMIN_PASSWD\" --language=\"$PS_LANGUAGE\" --country=\"$PS_COUNTRY\" --all_languages=0 --newsletter=0 --send_email=0 --fixtures=0; }",
+        "SYMFONY_ENV=prod runuser -u www-data -- php bin/console cache:clear --no-warmup"
+      ]
+    }
+  },
+  "fingerprint": {
+    "files": {
+      ".docker/Dockerfile": "0a101e5d85fa6f2fcc58e52c678d04d33d71a73c9df1f4b6bf253d6a3830ce0d",
+      ".env": "c24fe0b4bd7d65836764e3bf31e46dfa39556865df2ef8949f0b6ae0f3a88a43",
+      ".github/workflows/add-issue-to-project.yml": "449cf8af4390ffb1c41ddfe88f911ba1fa891554a9fb37edac03713bff3ddd8a",
+      ".github/workflows/api-module.yml": "4e41f474e6f1481f1a807c5b6a10d842c98b2cc48afa2980c44349874b0148e3",
+      ".github/workflows/behaviour.yml": "61c40702f9908c07fbca588095c6fcfcdf6520916b7ea705f4b7deb8ab5858d7",
+      ".github/workflows/build-release.yml": "da474cebb5d89dc92a1b97a681323640105c557a15ddc3010b1d0bc7c9339d76",
+      ".github/workflows/check_prerelease.yml": "c54d4845790db5d3f3be34e6924e9e164becf7657a7fb71f8d0e7362bcd5234a",
+      ".github/workflows/create-build-branch.yml": "63e3617af5fbdf1f4b0e4b7e495cc4db39f01ea552ec0e1b62500fcb2bef6818",
+      ".github/workflows/create-merge-pr.yml": "77a637764e8eea8b595ca5609be61a0799dc80a2f6cbe50ae722b84164e07592",
+      ".github/workflows/create_diff_for_autoupgrade_pr_label.yml": "3ef697355f4075b519c21eddb94b6c4d7cef29bca99cd9f5ad6da95bd25b114e",
+      ".github/workflows/cron_create_merge_prs.yml": "0f43577dd4f15007514a125f11474a6063c5ee12d2e3801ceedd7c56eb6848df",
+      ".github/workflows/cron_docker_build.yml": "6925f82c692620baec8bc06402ff2d1e3aa280c5ab56e8aca9edbeaf3f973a55",
+      ".github/workflows/cron_js_routing.yml": "9fbed331daa7862aa74ff37c72bc16fc99403fab86284b4c2796c43ea0ec10ef",
+      ".github/workflows/cron_nightly_build.yml": "000b5bf2523761407f13d878965035870c1bbc0a480eb908d4fe9551e6e9326b",
+      ".github/workflows/cron_nightly_tests_8.2.x.yml": "9b48ddc0346b123f7e885f8aac8d1e90aa585b795627f61f8be3b30e7e8c45bf",
+      ".github/workflows/cron_nightly_tests_9.1.x_mariadb.yml": "17bf5702de50cb06fb3e8703c3dbfa2ded5100dc67adac684512a642a28289cd",
+      ".github/workflows/cron_nightly_tests_9.1.x_mysql.yml": "150973a8e2546e499024aa3a6ff0194369f41b97460ede15617863bb5cfab11e",
+      ".github/workflows/cron_nightly_tests_develop_mariadb.yml": "f92211ec107f03e98ea0e9bbbd01eb58750a1a1caf80d458662f215626973960",
+      ".github/workflows/cron_nightly_tests_develop_mysql.yml": "6268a168f774589910685211bd0e3f7f2025df9654e4fdd2d78a4815283c3afc",
+      ".github/workflows/cron_nightly_tests_reports.yml": "68d5d66f798e3561ff15fb3ba1b7c600a495ee3804ff5cf4b3cc0eaf8da2f5d7",
+      ".github/workflows/cron_nightly_tests_reusable.yml": "fcf730d8b2f299ba3e56231fe5975b13e2e14e4198a15343242ba02d0dfa2602",
+      ".github/workflows/cron_php_update_modules.yml": "c513c5345323820d37bd4df0c012c1eb621bb9b8fa65c03ed1404a0e42841246",
+      ".github/workflows/generate-changelog-pr.yml": "4f1af006acdd5a4cf71c41fd6e0e39967cca3dd0c0fc5594fd370b337bbcfc8d",
+      ".github/workflows/integration.yml": "748b8d16588391b801a722ae9b71489becb4d6e102ed47c4b968ced70d8e9a16",
+      ".github/workflows/js.yml": "4f5576e04b3c7f19337c076117c1896afc68ee30953d28f07bf8e98347ff486b",
+      ".github/workflows/lint.yml": "8cb2046b2b8adef0817f2b5b6a5fd9e70c762656c12881837a8c55b7f4e829e3",
+      ".github/workflows/notify_for_autoupgrade_pr_label.yml": "81b3650ae39e770c9b7ba30ebf27d63f25aa620ec12229fef8200bb1ef01fb6c",
+      ".github/workflows/php.yml": "7d16ec13a59d89401a8c57aab9c1feaaa8f9143517fb08b3bd7b0722d93ead08",
+      ".github/workflows/phpunit/parameters.yml": "71f89d3241cac132b88564bd7d53be675db662a7a47efecbb5ee0b7317328e25",
+      ".github/workflows/pr.yml": "18063b3bfd2aa74406dc3147806e296799fc07020af838c85fcfb4aeddeb8917",
+      ".github/workflows/protect_localization_packs.yml": "c8a0365b08e4de71cf056fbdb37a4ca82743278b2e12626a8c5db1310067596e",
+      ".github/workflows/release-healthcheck.yml": "a848e605cdc92ff66947428edf6a908285f21392d449da967aedc77e099b6ad7",
+      ".github/workflows/release-workflow.yml": "66a99c421c260642502fc9aa67828e61606995963ca9510ee0c0cfa05673b445",
+      ".github/workflows/sanity.yml": "97243c2040060ad1a1679973f0adf76569c99872aceffcca7132c0eae80d5609",
+      ".github/workflows/stale_issues.yml": "d995f4f00bb5dc980f5a22edbfbc379bcfa0a9331b7999400f4b26ee38ed1261",
+      ".github/workflows/symfony-console.yml": "4ec8a0a8ba0efd2ddbc72cd8c3026a496c41b217a5c1f1251d0a2ecd17ddb32a",
+      ".github/workflows/sync_localization_files.yml": "f6f21a21c00d2c798a1be8f33783adf7a408ae114164cd1c329456ba1d268bcf",
+      ".github/workflows/twig.yml": "6ce80e77c2cfb0765d9d077eb2f06490e9c3710aee19e2bbeb7a9ec3c11e1035",
+      ".github/workflows/ui_tests_code_checks.yml": "da22926c542940674bbcbacb4c6b0c6e8c2111930871cd3a5384bae9581c9054",
+      ".github/workflows/validate-pr-metadata.yml": "81a821b6f3eb765d092ed54a03ce7c2142286559ff18696dfbae1f5e11d36395",
+      ".github/workflows/verify_autoupgrade_label_and_approvals.yml": "acad91f1adfd49f0cd0c723732f968f7c8dde04b8b0e17dc6724841ba8d9c3a6",
+      ".github/workflows/verify_diff_for_autoupgrade_pr_label.yml": "6c2a72ee7b5883138fdcf98b3794d11d886a261ea4c942de222b25a087a6f194",
+      ".github/workflows/version-branch-bootstrap.yml": "6676106e8ab7f14a0f3e6e49bd9b7bd705a11c84ebd38c62e01df60b790d976a",
+      ".github/workflows/workflow-matrix-generator.yml": "a015acd9a54fbb73bb4e66deac4673aacfaf2ea9bf9ab45d2f3aac617e7b074e",
+      ".github/workflows/yamllint/.yamllint.yml": "c6c37436b82dae36b50b09f4120e1362b20a818af152483ea8544926e7bda762",
+      "Makefile": "c9c871c979b19bd570eae4736760e5bf1a8deb45327e1c8bb9f6d1164449ec9e",
+      "admin-dev/themes/default/package-lock.json": "79d0a457f7186522548164b56420edb75767187a3e290abf3252d016359bfe1a",
+      "admin-dev/themes/default/package.json": "c63127902755a90adfd4a104b412d8353ac2168a25b4ffef3a6ada7d42ee5c98",
+      "admin-dev/themes/new-theme/package-lock.json": "a122cda2cbf77d0bcf56472b1b0e6a7f793825aa14f81d8f7304a8cf6b93ffd7",
+      "admin-dev/themes/new-theme/package.json": "49d2c344227e8fc26955754c14807e8ae0fe068b431015d068368b1d741604e8",
+      "composer.json": "8647a4ac746e67fabbf140a77c62236f22eca5cc699db9797928f009a545ec9d",
+      "composer.lock": "8046e81fc604271e6aa270b9c2efef14206e12813d9b6dc9b0def460192f05ba",
+      "docker-compose.mariadb.yml": "cfab2b480595ad057355f85054aa3ada056cf0451b6afdecd80bdd6fc2a3496e",
+      "docker-compose.yml": "7f83f6b7ab45af5e70c76121bad6672db11cde4641ed83571a5bce33dfd84423",
+      "package-lock.json": "a78d0a5e8d643e502f5cd72c27bb496aeab7bb8ac16ad46d20f1df040619698e",
+      "tests/UI/.env.ci": "e37fb2e53e66e91edd05e1202da673bd7982161a7f28069c421212058b10608f",
+      "tests/UI/.env.local": "8f81ed7606b1f19d42a3979ae75391b3ea6e13a74aff13e545036171ec7479e5",
+      "tests/UI/package-lock.json": "37be640496e1cfd7c2b5b74a3cca732f92a52863116cf8ccb0ada5397ac28676",
+      "tests/UI/package.json": "e0a0946d092d6a2d7a0dee7deaa33a7219c4e92044c9c5479b67a94b5c2e4bed",
+      "themes/package-lock.json": "1f4206cb569b6d91bc2e7bed687f0b19e9a833924cb6274d805f8f87c7a78b8b",
+      "themes/package.json": "29d30235b749f66a79c7858f83e27c3553a7cc9814c3fefb2962ee5372bb105a"
+    },
+    "settings": [
+      "ADMIN_DIR",
+      "APACHE_RUN_USER",
+      "BASE",
+      "BRANCH_KIND",
+      "BUILD_BRANCH",
+      "CHILD",
+      "CLASSIC_RELEASED",
+      "CORE_VERSION",
+      "DISABLE_DEBUG_TOOLBAR",
+      "DOCUMENT_ROOT",
+      "GH_TOKEN",
+      "GITHUB_OUTPUT",
+      "GITHUB_STEP_SUMMARY",
+      "HC_GROUP",
+      "HC_LINK",
+      "HC_REF",
+      "HC_RESULTS_FILE",
+      "HC_TARGET_VERSION",
+      "HTTPS",
+      "HTTP_ACCEPT",
+      "HTTP_ACCEPT_CHARSET",
+      "HTTP_ACCEPT_ENCODING",
+      "HTTP_ACCEPT_LANGUAGE",
+      "HTTP_AUTHORIZATION",
+      "HTTP_HOST",
+      "HTTP_LOCAL_CONTENT_SHA1",
+      "HTTP_MOD_REWRITE",
+      "HTTP_REFERER",
+      "HTTP_SSL",
+      "HTTP_USER_AGENT",
+      "HTTP_X_FORWARDED_FOR",
+      "HTTP_X_FORWARDED_HOST",
+      "HTTP_X_FORWARDED_PROTO",
+      "HTTP_X_FORWARDED_SERVER",
+      "HTTP_X_REQUESTED_WITH",
+      "LOG_PASSED",
+      "MAJOR",
+      "MINOR",
+      "NODE_ENV",
+      "N_FAIL",
+      "PATCH",
+      "PATH_TRANSLATED",
+      "PHP_AUTH_USER",
+      "PS_FF_DEFAULT_THEME",
+      "PS_FF_FRONT_CONTAINER_V2",
+      "PS_URL",
+      "QUERY_STRING",
+      "QUIET",
+      "REDIRECT_HTTPS",
+      "REDIRECT_HTTP_AUTHORIZATION",
+      "REDIRECT_URL",
+      "REDIRECT__PS_ROOT_DIR_",
+      "REF",
+      "RELEASE_PUBLISHED",
+      "RELEASE_TYPE",
+      "REMOTE_ADDR",
+      "REPO",
+      "REPORT_PATH",
+      "REQUEST_METHOD",
+      "REQUEST_TIME_FLOAT",
+      "REQUEST_URI",
+      "SCRIPT_FILENAME",
+      "SCRIPT_NAME",
+      "SERVER_NAME",
+      "SERVER_PROTOCOL",
+      "SERVER_SOFTWARE",
+      "SSL",
+      "STRICT",
+      "SV_PRERELEASE_LABEL",
+      "SYMFONY_DOTENV_VARS",
+      "SYMFONY_ENV",
+      "TARGET_VERSION",
+      "TIMEOUT",
+      "UPSTREAM_REPO",
+      "VERSION_BRANCH",
+      "_PS_ROOT_DIR_",
+      "argv",
+      "failing",
+      "latest_tag",
+      "paths",
+      "pending",
+      "pkgs",
+      "state"
+    ],
+    "settings_classes": []
+  },
+  "source": {
+    "url": "https://github.com/PrestaShop/PrestaShop/archive/refs/tags/9.2.1.tar.gz",
+    "ref": ""
+  }
+}
